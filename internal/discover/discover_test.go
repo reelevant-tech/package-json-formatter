@@ -28,6 +28,31 @@ func TestPackageJSONFiles_SkipsNodeModules(t *testing.T) {
 	}
 }
 
+func TestPackageJSONFiles_SkipsSymlinkedPackageJSON(t *testing.T) {
+	root := t.TempDir()
+	outside := t.TempDir()
+	mustMk(t, filepath.Join(root, "good"), `{"name":"good"}`)
+	//nolint:gosec // G306: test fixtures mimic normal package.json permissions
+	if err := os.WriteFile(filepath.Join(outside, PackageJSON), []byte(`{"name":"outside"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	linkedDir := filepath.Join(root, "linked")
+	if err := os.MkdirAll(linkedDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(outside, PackageJSON), filepath.Join(linkedDir, PackageJSON)); err != nil {
+		t.Fatal(err)
+	}
+
+	paths, err := PackageJSONFiles(root, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(paths) != 1 || filepath.Base(filepath.Dir(paths[0])) != "good" {
+		t.Fatalf("got %v", paths)
+	}
+}
+
 func mustMk(t *testing.T, dir string, body string) {
 	t.Helper()
 	if err := os.MkdirAll(dir, 0o755); err != nil {

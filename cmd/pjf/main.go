@@ -106,7 +106,12 @@ func runPaths(wd string, paths []string, write bool, cfg config.Config, cfgDir s
 
 func processPath(path string, write bool, cfg config.Config, cfgDir, wd string, ui *pjfcli.UI) bool {
 	start := time.Now()
-	raw, err := os.ReadFile(path)
+	safePath, err := config.ValidatePackageJSONPath(path, cfgDir, wd)
+	if err != nil {
+		ui.Row(false, path, time.Since(start), fmt.Sprintf("path: %v", err))
+		return false
+	}
+	raw, err := os.ReadFile(safePath)
 	if err != nil {
 		ui.Row(false, path, time.Since(start), fmt.Sprintf("read: %v", err))
 		return false
@@ -127,7 +132,7 @@ func processPath(path string, write bool, cfg config.Config, cfgDir, wd string, 
 		return false
 	}
 	if write {
-		if err := os.WriteFile(path, out, 0o644); err != nil { //nolint:gosec // G306: package.json stays group/world-readable like typical npm projects
+		if err := writePackageJSON(safePath, out); err != nil {
 			ui.Row(false, path, time.Since(start), fmt.Sprintf("write: %v", err))
 			return false
 		}
@@ -137,6 +142,42 @@ func processPath(path string, write bool, cfg config.Config, cfgDir, wd string, 
 	os.Stdout.Write(out)
 	ui.Row(true, path, time.Since(start), "")
 	return true
+}
+
+func writePackageJSON(path string, out []byte) error {
+	st, err := os.Lstat(path)
+	if err != nil {
+		return err
+	}
+	if st.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("%s: package.json must not be a symbolic link", path)
+	}
+	if !st.Mode().IsRegular() {
+		return fmt.Errorf("%s: package.json is not a regular file", path)
+	}
+
+	f, err := os.OpenFile(path, os.O_WRONLY, 0)
+	if err != nil {
+		return err
+	}
+	opened, err := f.Stat()
+	if err != nil {
+		_ = f.Close()
+		return err
+	}
+	if !os.SameFile(st, opened) {
+		_ = f.Close()
+		return fmt.Errorf("%s: package.json changed while opening", path)
+	}
+	if err := f.Truncate(0); err != nil {
+		_ = f.Close()
+		return err
+	}
+	if _, err := f.Write(out); err != nil {
+		_ = f.Close()
+		return err
+	}
+	return f.Close()
 }
 
 const defaultConfigFile = "pjf.yml"

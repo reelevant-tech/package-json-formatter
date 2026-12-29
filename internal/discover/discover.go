@@ -28,7 +28,7 @@ func PackageJSONFiles(root string, skipDirNames []string) ([]string, error) {
 			}
 			return nil
 		}
-		if filepath.Base(path) == PackageJSON {
+		if filepath.Base(path) == PackageJSON && d.Type().IsRegular() {
 			out = append(out, path)
 		}
 		return nil

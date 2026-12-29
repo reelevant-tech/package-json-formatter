@@ -67,25 +67,67 @@ func targetsRecursive(args []string, cfg config.Config) ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		var roots []string
+		var walkRoot, displayRoot string
+		explicitPath := ""
 		if st.IsDir() {
-			roots = []string{a}
+			walkRoot, displayRoot, err = resolveWalkRoot(a)
+			if err != nil {
+				return nil, err
+			}
 		} else {
 			if filepath.Base(a) != discover.PackageJSON {
 				return nil, fmt.Errorf("%s: use a directory or package.json when -r is set", a)
 			}
-			roots = []string{filepath.Dir(a)}
+			walkRoot, displayRoot, err = resolveWalkRoot(filepath.Dir(a))
+			if err != nil {
+				return nil, err
+			}
+			explicitPath = filepath.Join(displayRoot, filepath.Base(a))
 		}
-		list, err := discover.FromRoots(roots, cfg.SkipDirNames)
+		list, err := discover.FromRoots([]string{walkRoot}, cfg.SkipDirNames)
 		if err != nil {
 			return nil, err
 		}
 		for _, p := range list {
+			if walkRoot != displayRoot {
+				if rel, err := filepath.Rel(walkRoot, p); err == nil {
+					p = filepath.Join(displayRoot, rel)
+				}
+			}
 			if !seen[p] {
 				seen[p] = true
 				all = append(all, p)
 			}
 		}
+		if explicitPath != "" && !seen[explicitPath] {
+			seen[explicitPath] = true
+			all = append(all, explicitPath)
+		}
 	}
 	return all, nil
+}
+
+func resolveWalkRoot(path string) (string, string, error) {
+	walkRoot := path
+	displayRoot := path
+	info, err := os.Lstat(path)
+	if err != nil {
+		return "", "", err
+	}
+	if info.Mode()&os.ModeSymlink == 0 {
+		return walkRoot, displayRoot, nil
+	}
+	walkRoot, err = filepath.EvalSymlinks(path)
+	if err != nil {
+		return "", "", err
+	}
+	displayRoot, err = filepath.Abs(path)
+	if err != nil {
+		return "", "", err
+	}
+	walkRoot, err = filepath.Abs(walkRoot)
+	if err != nil {
+		return "", "", err
+	}
+	return walkRoot, displayRoot, nil
 }
