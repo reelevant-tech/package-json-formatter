@@ -155,7 +155,7 @@ func writePackageJSON(path string, out []byte) error {
 		return fmt.Errorf("%s: package.json is not a regular file", path)
 	}
 
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_TRUNC, 0)
+	f, err := os.OpenFile(path, os.O_WRONLY, 0)
 	if err != nil {
 		return err
 	}
@@ -167,6 +167,10 @@ func writePackageJSON(path string, out []byte) error {
 	if !os.SameFile(st, opened) {
 		_ = f.Close()
 		return fmt.Errorf("%s: package.json changed while opening", path)
+	}
+	if err := f.Truncate(0); err != nil {
+		_ = f.Close()
+		return err
 	}
 	if _, err := f.Write(out); err != nil {
 		_ = f.Close()
