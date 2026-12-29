@@ -20,7 +20,7 @@ func absFromWD(p, workingDir string) string {
 
 // ValidatePackageJSONPath rejects symlinks and package.json files whose resolved path
 // escapes the resolved config anchor.
-func ValidatePackageJSONPath(packageJSONPath, anchorDir, workingDir string) error {
+func ValidatePackageJSONPath(packageJSONPath, anchorDir, workingDir string) (string, error) {
 	wd := filepath.Clean(workingDir)
 	anchor := filepath.Clean(anchorDir)
 	if anchor == "" {
@@ -32,31 +32,31 @@ func ValidatePackageJSONPath(packageJSONPath, anchorDir, workingDir string) erro
 
 	st, err := os.Lstat(pkg)
 	if err != nil {
-		return fmt.Errorf("%s: %w", pkg, err)
+		return "", fmt.Errorf("%s: %w", pkg, err)
 	}
 	if st.Mode()&os.ModeSymlink != 0 {
-		return fmt.Errorf("%s: package.json must not be a symbolic link", pkg)
+		return "", fmt.Errorf("%s: package.json must not be a symbolic link", pkg)
 	}
 	if !st.Mode().IsRegular() {
-		return fmt.Errorf("%s: package.json is not a regular file", pkg)
+		return "", fmt.Errorf("%s: package.json is not a regular file", pkg)
 	}
 
 	resolvedAnchor, err := filepath.EvalSymlinks(anchor)
 	if err != nil {
-		return fmt.Errorf("resolve config anchor %s: %w", anchor, err)
+		return "", fmt.Errorf("resolve config anchor %s: %w", anchor, err)
 	}
 	resolvedPkg, err := filepath.EvalSymlinks(pkg)
 	if err != nil {
-		return fmt.Errorf("resolve package.json %s: %w", pkg, err)
+		return "", fmt.Errorf("resolve package.json %s: %w", pkg, err)
 	}
 	rel, err := filepath.Rel(resolvedAnchor, resolvedPkg)
 	if err != nil {
-		return fmt.Errorf("%s: not under config anchor %s: %w", resolvedPkg, resolvedAnchor, err)
+		return "", fmt.Errorf("%s: not under config anchor %s: %w", resolvedPkg, resolvedAnchor, err)
 	}
 	if relEscapesAnchor(rel) {
-		return fmt.Errorf("%s: package.json must resolve under config directory %s", resolvedPkg, resolvedAnchor)
+		return "", fmt.Errorf("%s: package.json must resolve under config directory %s", resolvedPkg, resolvedAnchor)
 	}
-	return nil
+	return resolvedPkg, nil
 }
 
 // packageJSONRel returns the path of packageJSONPath relative to the config directory,

@@ -106,11 +106,12 @@ func runPaths(wd string, paths []string, write bool, cfg config.Config, cfgDir s
 
 func processPath(path string, write bool, cfg config.Config, cfgDir, wd string, ui *pjfcli.UI) bool {
 	start := time.Now()
-	if err := config.ValidatePackageJSONPath(path, cfgDir, wd); err != nil {
+	safePath, err := config.ValidatePackageJSONPath(path, cfgDir, wd)
+	if err != nil {
 		ui.Row(false, path, time.Since(start), fmt.Sprintf("path: %v", err))
 		return false
 	}
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(safePath)
 	if err != nil {
 		ui.Row(false, path, time.Since(start), fmt.Sprintf("read: %v", err))
 		return false
@@ -131,7 +132,7 @@ func processPath(path string, write bool, cfg config.Config, cfgDir, wd string, 
 		return false
 	}
 	if write {
-		if err := writePackageJSON(path, out); err != nil {
+		if err := writePackageJSON(safePath, out); err != nil {
 			ui.Row(false, path, time.Since(start), fmt.Sprintf("write: %v", err))
 			return false
 		}

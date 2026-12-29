@@ -38,7 +38,7 @@ func TestValidatePackageJSONPath_AcceptsRegularFileInsideAnchor(t *testing.T) {
 	pkg := filepath.Join(wd, "packages", "a", "package.json")
 	writePathTestFile(t, pkg, `{"name":"a"}`)
 
-	if err := ValidatePackageJSONPath(pkg, wd, wd); err != nil {
+	if _, err := ValidatePackageJSONPath(pkg, wd, wd); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -57,7 +57,7 @@ func TestValidatePackageJSONPath_RejectsSymlink(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err := ValidatePackageJSONPath(link, wd, wd)
+	_, err := ValidatePackageJSONPath(link, wd, wd)
 	if err == nil || !strings.Contains(err.Error(), "symbolic link") {
 		t.Fatalf("got %v", err)
 	}
@@ -72,7 +72,7 @@ func TestValidatePackageJSONPath_RejectsResolvedPathOutsideAnchor(t *testing.T) 
 		t.Fatal(err)
 	}
 
-	err := ValidatePackageJSONPath(filepath.Join(wd, "linked-dir", "package.json"), wd, wd)
+	_, err := ValidatePackageJSONPath(filepath.Join(wd, "linked-dir", "package.json"), wd, wd)
 	if err == nil || !strings.Contains(err.Error(), "must resolve under config directory") {
 		t.Fatalf("got %v", err)
 	}
