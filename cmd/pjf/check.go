@@ -92,6 +92,10 @@ func runCheck(args []string) int {
 
 func checkPath(path string, cfg config.Config, cfgDir, wd string, ui *pjfcli.UI) bool {
 	start := time.Now()
+	if err := config.ValidatePackageJSONPath(path, cfgDir, wd); err != nil {
+		ui.Row(false, path, time.Since(start), fmt.Sprintf("path: %v", err))
+		return false
+	}
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		ui.Row(false, path, time.Since(start), fmt.Sprintf("read: %v", err))

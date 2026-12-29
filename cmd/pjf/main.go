@@ -106,6 +106,10 @@ func runPaths(wd string, paths []string, write bool, cfg config.Config, cfgDir s
 
 func processPath(path string, write bool, cfg config.Config, cfgDir, wd string, ui *pjfcli.UI) bool {
 	start := time.Now()
+	if err := config.ValidatePackageJSONPath(path, cfgDir, wd); err != nil {
+		ui.Row(false, path, time.Since(start), fmt.Sprintf("path: %v", err))
+		return false
+	}
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		ui.Row(false, path, time.Since(start), fmt.Sprintf("read: %v", err))
@@ -127,7 +131,7 @@ func processPath(path string, write bool, cfg config.Config, cfgDir, wd string, 
 		return false
 	}
 	if write {
-		if err := os.WriteFile(path, out, 0o644); err != nil { //nolint:gosec // G306: package.json stays group/world-readable like typical npm projects
+		if err := writePackageJSONAtomic(path, out); err != nil {
 			ui.Row(false, path, time.Since(start), fmt.Sprintf("write: %v", err))
 			return false
 		}
@@ -137,6 +141,35 @@ func processPath(path string, write bool, cfg config.Config, cfgDir, wd string, 
 	os.Stdout.Write(out)
 	ui.Row(true, path, time.Since(start), "")
 	return true
+}
+
+func writePackageJSONAtomic(path string, out []byte) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".package.json-*")
+	if err != nil {
+		return err
+	}
+	tmpPath := tmp.Name()
+	renamed := false
+	defer func() {
+		if !renamed {
+			_ = os.Remove(tmpPath)
+		}
+	}()
+	if _, err := tmp.Write(out); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Chmod(tmpPath, 0o644); err != nil { //nolint:gosec // G306: package.json stays group/world-readable like typical npm projects
+		return err
+	}
+	if err := os.Rename(tmpPath, path); err != nil {
+		return err
+	}
+	renamed = true
+	return nil
 }
 
 const defaultConfigFile = "pjf.yml"
