@@ -144,6 +144,20 @@ func processPath(path string, write bool, cfg config.Config, cfgDir, wd string, 
 }
 
 func writePackageJSONAtomic(path string, out []byte) error {
+	st, err := os.Lstat(path)
+	if err != nil {
+		return err
+	}
+	if st.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("%s: package.json must not be a symbolic link", path)
+	}
+	if !st.Mode().IsRegular() {
+		return fmt.Errorf("%s: package.json is not a regular file", path)
+	}
+	if st.Mode().Perm()&0o222 == 0 {
+		return fmt.Errorf("%s: %w", path, os.ErrPermission)
+	}
+
 	tmp, err := os.CreateTemp(filepath.Dir(path), ".package.json-*")
 	if err != nil {
 		return err
@@ -159,10 +173,11 @@ func writePackageJSONAtomic(path string, out []byte) error {
 		_ = tmp.Close()
 		return err
 	}
-	if err := tmp.Close(); err != nil {
+	if err := tmp.Chmod(st.Mode().Perm()); err != nil {
+		_ = tmp.Close()
 		return err
 	}
-	if err := os.Chmod(tmpPath, 0o644); err != nil { //nolint:gosec // G306: package.json stays group/world-readable like typical npm projects
+	if err := tmp.Close(); err != nil {
 		return err
 	}
 	if err := os.Rename(tmpPath, path); err != nil {

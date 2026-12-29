@@ -37,35 +37,43 @@ func TestProcessPathRejectsSymlinkedPackageJSON(t *testing.T) {
 	}
 }
 
-func TestWritePackageJSONAtomicDoesNotFollowSymlink(t *testing.T) {
-	repo := t.TempDir()
-	outside := t.TempDir()
-	target := filepath.Join(outside, "package.json")
-	original := []byte(`{"name":"outside"}`)
-	writeMainTestFile(t, target, original)
-
-	link := filepath.Join(repo, "package.json")
-	if err := os.Symlink(target, link); err != nil {
-		t.Fatal(err)
-	}
-	replacement := []byte("{\n  \"name\": \"replacement\"\n}\n")
-	if err := writePackageJSONAtomic(link, replacement); err != nil {
+func TestWritePackageJSONAtomicPreservesPermissions(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "package.json")
+	writeMainTestFile(t, path, []byte(`{"name":"private"}`))
+	if err := os.Chmod(path, 0o600); err != nil {
 		t.Fatal(err)
 	}
 
-	got, err := os.ReadFile(target)
+	replacement := []byte("{\n  \"name\": \"private\"\n}\n")
+	if err := writePackageJSONAtomic(path, replacement); err != nil {
+		t.Fatal(err)
+	}
+	st, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Mode().Perm() != 0o600 {
+		t.Fatalf("got mode %v", st.Mode().Perm())
+	}
+}
+
+func TestWritePackageJSONAtomicRejectsReadOnlyFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "package.json")
+	original := []byte(`{"name":"readonly"}`)
+	writeMainTestFile(t, path, original)
+	if err := os.Chmod(path, 0o444); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := writePackageJSONAtomic(path, []byte("{\n  \"name\": \"changed\"\n}\n")); err == nil {
+		t.Fatal("expected a permission error")
+	}
+	got, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if string(got) != string(original) {
-		t.Fatalf("outside target changed: got %s", got)
-	}
-	st, err := os.Lstat(link)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !st.Mode().IsRegular() || st.Mode()&os.ModeSymlink != 0 {
-		t.Fatalf("expected symlink to be replaced by a regular file, mode %v", st.Mode())
+		t.Fatalf("read-only file changed: got %s", got)
 	}
 }
 
