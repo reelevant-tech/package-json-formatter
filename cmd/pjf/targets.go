@@ -75,8 +75,19 @@ func targetsRecursive(args []string, cfg config.Config) ([]string, error) {
 			if filepath.Base(a) != discover.PackageJSON {
 				return nil, fmt.Errorf("%s: use a directory or package.json when -r is set", a)
 			}
-			roots = []string{filepath.Dir(a)}
-			explicitPath = a
+			root := filepath.Dir(a)
+			rootInfo, err := os.Lstat(root)
+			if err != nil {
+				return nil, err
+			}
+			if rootInfo.Mode()&os.ModeSymlink != 0 {
+				root, err = filepath.EvalSymlinks(root)
+				if err != nil {
+					return nil, err
+				}
+			}
+			roots = []string{root}
+			explicitPath = filepath.Join(root, filepath.Base(a))
 		}
 		list, err := discover.FromRoots(roots, cfg.SkipDirNames)
 		if err != nil {
