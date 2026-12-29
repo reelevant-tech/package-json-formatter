@@ -23,12 +23,31 @@ func TestTargetsRecursiveDescendsThroughExplicitParentsSymlink(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		filepath.Join(realDir, "package.json"),
-		filepath.Join(realDir, "nested", "package.json"),
+		filepath.Join(repo, "linked", "package.json"),
+		filepath.Join(repo, "linked", "nested", "package.json"),
 	} {
 		if !slices.Contains(paths, want) {
 			t.Fatalf("%s missing from %v", want, paths)
 		}
+	}
+}
+
+func TestTargetsRecursiveDescendsThroughDirectorySymlink(t *testing.T) {
+	repo := t.TempDir()
+	realDir := filepath.Join(repo, "real")
+	writeMainTestFile(t, filepath.Join(realDir, "nested", "package.json"), []byte(`{"name":"nested"}`))
+	linkedDir := filepath.Join(repo, "linked")
+	if err := os.Symlink(realDir, linkedDir); err != nil {
+		t.Fatal(err)
+	}
+
+	paths, err := targetsRecursive([]string{linkedDir}, config.Default())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := filepath.Join(linkedDir, "nested", "package.json")
+	if !slices.Contains(paths, want) {
+		t.Fatalf("%s missing from %v", want, paths)
 	}
 }
 
