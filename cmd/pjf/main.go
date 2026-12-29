@@ -131,7 +131,7 @@ func processPath(path string, write bool, cfg config.Config, cfgDir, wd string, 
 		return false
 	}
 	if write {
-		if err := writePackageJSONAtomic(path, out); err != nil {
+		if err := writePackageJSON(path, out); err != nil {
 			ui.Row(false, path, time.Since(start), fmt.Sprintf("write: %v", err))
 			return false
 		}
@@ -143,7 +143,7 @@ func processPath(path string, write bool, cfg config.Config, cfgDir, wd string, 
 	return true
 }
 
-func writePackageJSONAtomic(path string, out []byte) error {
+func writePackageJSON(path string, out []byte) error {
 	st, err := os.Lstat(path)
 	if err != nil {
 		return err
@@ -154,37 +154,25 @@ func writePackageJSONAtomic(path string, out []byte) error {
 	if !st.Mode().IsRegular() {
 		return fmt.Errorf("%s: package.json is not a regular file", path)
 	}
-	if st.Mode().Perm()&0o222 == 0 {
-		return fmt.Errorf("%s: %w", path, os.ErrPermission)
-	}
 
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".package.json-*")
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_TRUNC, 0)
 	if err != nil {
 		return err
 	}
-	tmpPath := tmp.Name()
-	renamed := false
-	defer func() {
-		if !renamed {
-			_ = os.Remove(tmpPath)
-		}
-	}()
-	if _, err := tmp.Write(out); err != nil {
-		_ = tmp.Close()
+	opened, err := f.Stat()
+	if err != nil {
+		_ = f.Close()
 		return err
 	}
-	if err := tmp.Chmod(st.Mode().Perm()); err != nil {
-		_ = tmp.Close()
+	if !os.SameFile(st, opened) {
+		_ = f.Close()
+		return fmt.Errorf("%s: package.json changed while opening", path)
+	}
+	if _, err := f.Write(out); err != nil {
+		_ = f.Close()
 		return err
 	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	if err := os.Rename(tmpPath, path); err != nil {
-		return err
-	}
-	renamed = true
-	return nil
+	return f.Close()
 }
 
 const defaultConfigFile = "pjf.yml"

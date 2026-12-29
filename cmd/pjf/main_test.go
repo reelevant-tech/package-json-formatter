@@ -37,15 +37,19 @@ func TestProcessPathRejectsSymlinkedPackageJSON(t *testing.T) {
 	}
 }
 
-func TestWritePackageJSONAtomicPreservesPermissions(t *testing.T) {
+func TestWritePackageJSONPreservesPermissions(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "package.json")
 	writeMainTestFile(t, path, []byte(`{"name":"private"}`))
 	if err := os.Chmod(path, 0o600); err != nil {
 		t.Fatal(err)
 	}
+	before, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	replacement := []byte("{\n  \"name\": \"private\"\n}\n")
-	if err := writePackageJSONAtomic(path, replacement); err != nil {
+	if err := writePackageJSON(path, replacement); err != nil {
 		t.Fatal(err)
 	}
 	st, err := os.Stat(path)
@@ -55,9 +59,12 @@ func TestWritePackageJSONAtomicPreservesPermissions(t *testing.T) {
 	if st.Mode().Perm() != 0o600 {
 		t.Fatalf("got mode %v", st.Mode().Perm())
 	}
+	if !os.SameFile(before, st) {
+		t.Fatal("expected package.json to be updated in place")
+	}
 }
 
-func TestWritePackageJSONAtomicRejectsReadOnlyFile(t *testing.T) {
+func TestWritePackageJSONRejectsReadOnlyFile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "package.json")
 	original := []byte(`{"name":"readonly"}`)
 	writeMainTestFile(t, path, original)
@@ -65,7 +72,7 @@ func TestWritePackageJSONAtomicRejectsReadOnlyFile(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := writePackageJSONAtomic(path, []byte("{\n  \"name\": \"changed\"\n}\n")); err == nil {
+	if err := writePackageJSON(path, []byte("{\n  \"name\": \"changed\"\n}\n")); err == nil {
 		t.Fatal("expected a permission error")
 	}
 	got, err := os.ReadFile(path)
