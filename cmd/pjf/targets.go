@@ -68,6 +68,7 @@ func targetsRecursive(args []string, cfg config.Config) ([]string, error) {
 			return nil, err
 		}
 		var roots []string
+		explicitPath := ""
 		if st.IsDir() {
 			roots = []string{a}
 		} else {
@@ -75,6 +76,7 @@ func targetsRecursive(args []string, cfg config.Config) ([]string, error) {
 				return nil, fmt.Errorf("%s: use a directory or package.json when -r is set", a)
 			}
 			roots = []string{filepath.Dir(a)}
+			explicitPath = a
 		}
 		list, err := discover.FromRoots(roots, cfg.SkipDirNames)
 		if err != nil {
@@ -85,6 +87,10 @@ func targetsRecursive(args []string, cfg config.Config) ([]string, error) {
 				seen[p] = true
 				all = append(all, p)
 			}
+		}
+		if explicitPath != "" && !seen[explicitPath] {
+			seen[explicitPath] = true
+			all = append(all, explicitPath)
 		}
 	}
 	return all, nil
